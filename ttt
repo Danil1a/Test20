@@ -478,3 +478,16 @@ iOS (ios/YourApp/Info.plist)
 
 #Оптимизации: FlatList с keyExtractor, компактные компоненты, минимальные re-renders (observer + mobx), изображения — кеширование можно добавить позже (react-native-fast-image).
 
+#Что можно добавить (опционально, бонусы)
+
+#Кэширование shifts в AsyncStorage и автоматическое отображение старых данных при отсутствии сети.
+
+#Поддержка pull-to-refresh (в примере уже есть RefreshControl).
+
+#Детальная обработка ошибок и экран с подсказками.
+
+#Unit/Integration тесты (Jest + react-native-testing-library).
+
+#Анимации карточек (react-native-reanimated) для более плавного UX.
+
+#Использовать react-native-fast-image для лучшего кеширования логотипов.
