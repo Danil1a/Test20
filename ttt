@@ -1,0 +1,480 @@
+#структура
+rn-shifts-app/
+│
+├─ android/
+├─ ios/
+├─ src/
+│  ├─ api/
+│  │  └─ fetchShifts.js
+│  ├─ assets/
+│  │  └─ mock/
+│  │     └─ shifts.json
+│  ├─ components/
+│  │  ├─ ShiftItem.jsx
+│  │  └─ LogoImage.jsx
+│  ├─ navigation/
+│  │  └─ RootNavigator.jsx
+│  ├─ screens/
+│  │  ├─ HomeScreen.jsx
+│  │  └─ ShiftDetailsScreen.jsx
+│  ├─ stores/
+│  │  └─ ShiftStore.js
+│  └─ utils/
+│     └─ permissions.js
+├─ App.js
+├─ package.json
+├─ README.md
+└─ .gitignore
+
+package.json
+{
+  "name": "rn-shifts-app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "android": "react-native run-android",
+    "ios": "react-native run-ios",
+    "start": "react-native start"
+  },
+  "dependencies": {
+    "mobx": "^6.10.0",
+    "mobx-react-lite": "^3.4.0",
+    "@react-navigation/native": "^6.1.7",
+    "@react-navigation/native-stack": "^6.9.12",
+    "react-native-gesture-handler": "^2.9.0",
+    "react-native-reanimated": "^2.15.0",
+    "react-native-safe-area-context": "^4.5.0",
+    "react-native-screens": "^3.20.0",
+    "react": "18.2.0",
+    "react-native": "0.72.0",
+    "react-native-geolocation-service": "^5.4.0",
+    "react-native-permissions": "^3.9.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.21.0"
+  }
+}
+#Версии — примеры. Подставь версии, актуальные для твоей среды. react-native версия должна соответствовать CLI созданному приложению.
+
+
+#Создайте проект RN через npx react-native init rn-shifts-app и замените / добавьте соответствующие файлы в src/ я сделаю более схематично
+#App.js
+import React from 'react';
+import { StatusBar } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import RootNavigator from './src/navigation/RootNavigator';
+import { ShiftStore } from './src/stores/ShiftStore';
+import { StoreContext } from './src/stores/StoreContext';
+
+const store = new ShiftStore();
+
+export default function App() {
+  return (
+    <StoreContext.Provider value={store}>
+      <NavigationContainer>
+        <StatusBar barStyle="dark-content" />
+        <RootNavigator />
+      </NavigationContainer>
+    </StoreContext.Provider>
+  );
+}
+src/stores/StoreContext.js
+import React from 'react';
+
+export const StoreContext = React.createContext(null);
+
+export const useStores = () => React.useContext(StoreContext);
+
+#src/stores/ShiftStore.js
+import { makeAutoObservable, runInAction } from 'mobx';
+import { getShiftsByCoords } from '../api/fetchShifts';
+
+export class ShiftStore {
+  shifts = [];
+  loading = false;
+  error = null;
+  selectedShift = null;
+
+  constructor() {
+    makeAutoObservable(this, {}, { autoBind: true });
+  }
+
+  async fetchShifts(lat, lon) {
+    this.loading = true;
+    this.error = null;
+    try {
+      const data = await getShiftsByCoords(lat, lon);
+      runInAction(() => {
+        this.shifts = data;
+        this.loading = false;
+      });
+    } catch (e) {
+      runInAction(() => {
+        this.error = e.message || 'Error fetching shifts';
+        this.loading = false;
+      });
+    }
+  }
+
+  selectShift(id) {
+    this.selectedShift = this.shifts.find(s => s.id === id) || null;
+  }
+}
+#Если API не содержит id — можно использовать индекс или создать id из сочетания полей
+
+src/api/fetchShifts.js
+
+// Попытка сделать реальный запрос; если он не сработает, используем мок
+import { Platform } from 'react-native';
+import mockData from '../assets/mock/shifts.json';
+
+const TRY_REAL_API = true;
+
+// Пример (поменяй путь / параметры под реальный эндпоинт)
+const buildUrl = (lat, lon) => {
+  // Пример на основе того что пользователь указал:
+  // https://mobile.handswork.pro/api/shift...?lat=...&lon=...
+  // Подставь реальные query params при наличии
+  return `https://mobile.handswork.pro/api/shift?lat=${lat}&lon=${lon}`;
+};
+
+export async function getShiftsByCoords(lat, lon) {
+  if (!TRY_REAL_API) {
+    // вернуть мок сразу
+    return mockData;
+  }
+
+  try {
+    const url = buildUrl(lat, lon);
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json'
+      }
+    });
+
+    if (!resp.ok) {
+      // fallback to mock if API returns non-200
+      console.warn('API returned non-200, falling back to mock', resp.status);
+      return mockData;
+    }
+    const json = await resp.json();
+
+    // Ожидается, что API вернёт массив смен.
+    if (!Array.isArray(json)) {
+      // Попытка извлечь поле, если возвращён объект
+      // Здесь можно адаптировать под реальный формат
+      return json.shifts || mockData;
+    }
+    return json;
+  } catch (err) {
+    console.warn('Network error fetching shifts, using mock:', err.message);
+    return mockData;
+  }
+}
+
+src/assets/mock/shifts.json
+(пример массива — обязательно сохраните в UTF-8)
+[
+  {
+    "id": "1",
+    "logo": "https://example.com/logo1.png",
+    "address": "ул. Ленина, 10, Москва",
+    "companyName": "ООО Пример",
+    "dateStartByCity": "2025-10-25",
+    "timeStartByCity": "09:00",
+    "timeEndByCity": "17:00",
+    "currentWorkers": 3,
+    "planWorkers": 5,
+    "workTypes": "Раздача листовок",
+    "priceWorker": 2000,
+    "customerFeedbacksCount": 12,
+    "customerRating": 4.5
+  },
+  {
+    "id": "2",
+    "logo": "https://example.com/logo2.png",
+    "address": "пр. Мира, 5, Москва",
+    "companyName": "Кафе Чудо",
+    "dateStartByCity": "2025-10-26",
+    "timeStartByCity": "12:00",
+    "timeEndByCity": "20:00",
+    "currentWorkers": 6,
+    "planWorkers": 5,
+    "workTypes": "Бариста",
+    "priceWorker": 2500,
+    "customerFeedbacksCount": 40,
+    "customerRating": 4.9
+  }
+]
+
+src/navigation/RootNavigator.jsx
+import React from 'react';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import HomeScreen from '../screens/HomeScreen';
+import ShiftDetailsScreen from '../screens/ShiftDetailsScreen';
+
+const Stack = createNativeStackNavigator();
+
+export default function RootNavigator() {
+  return (
+    <Stack.Navigator>
+      <Stack.Screen name="Home" component={HomeScreen} options={{ title: 'Смены рядом' }} />
+      <Stack.Screen name="Details" component={ShiftDetailsScreen} options={{ title: 'Детали смены' }} />
+    </Stack.Navigator>
+  );
+}
+
+src/screens/HomeScreen.jsx
+import React, { useEffect } from 'react';
+import { View, Text, FlatList, ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
+import { observer } from 'mobx-react-lite';
+import { useStores } from '../stores/StoreContext';
+import ShiftItem from '../components/ShiftItem';
+import { requestLocationPermission, getCurrentLocation } from '../utils/permissions';
+
+const HomeScreen = observer(({ navigation }) => {
+  const store = useStores();
+
+  const load = async () => {
+    try {
+      const granted = await requestLocationPermission();
+      if (!granted) {
+        store.error = 'Разрешение на геолокацию не получено';
+        return;
+      }
+      const { latitude, longitude } = await getCurrentLocation();
+      await store.fetchShifts(latitude, longitude);
+    } catch (e) {
+      store.error = e.message;
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  if (store.loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" />
+        <Text>Загрузка смен...</Text>
+      </View>
+    );
+  }
+
+  if (store.error) {
+    return (
+      <View style={styles.center}>
+        <Text>Ошибка: {store.error}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <FlatList
+        data={store.shifts}
+        keyExtractor={(item) => item.id}
+        refreshControl={<RefreshControl refreshing={store.loading} onRefresh={load} />}
+        renderItem={({ item }) => (
+          <ShiftItem
+            shift={item}
+            onPress={() => {
+              store.selectShift(item.id);
+              navigation.navigate('Details');
+            }}
+          />
+        )}
+        ListEmptyComponent={<Text style={styles.empty}>Смен не найдено рядом с вами.</Text>}
+      />
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 12 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  empty: { textAlign: 'center', marginTop: 20 }
+});
+
+export default HomeScreen;
+
+src/components/ShiftItem.jsx
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+
+export default function ShiftItem({ shift, onPress }) {
+  const shortage = shift.planWorkers - shift.currentWorkers;
+  return (
+    <TouchableOpacity onPress={onPress} style={styles.card}>
+      <Image source={{ uri: shift.logo }} style={styles.logo} />
+      <View style={styles.content}>
+        <Text style={styles.company}>{shift.companyName}</Text>
+        <Text style={styles.address}>{shift.address}</Text>
+        <Text style={styles.when}>
+          {shift.dateStartByCity} · {shift.timeStartByCity}–{shift.timeEndByCity}
+        </Text>
+        <Text style={styles.meta}>
+          {shift.workTypes} · {shift.priceWorker} ₽ · {shift.customerRating}★ ({shift.customerFeedbacksCount})
+        </Text>
+        <Text style={styles.plan}>
+          Набрано: {shift.currentWorkers}/{shift.planWorkers} {shortage > 0 ? `· Нужно: ${shortage}` : '· Полный набор'}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { flexDirection: 'row', padding: 12, marginVertical: 6, backgroundColor: '#fff', borderRadius: 8, elevation: 2 },
+  logo: { width: 64, height: 64, borderRadius: 8, marginRight: 12, backgroundColor: '#eee' },
+  content: { flex: 1 },
+  company: { fontWeight: '600', fontSize: 16 },
+  address: { color: '#666', marginVertical: 2 },
+  when: { color: '#333' },
+  meta: { color: '#333', marginTop: 4 },
+  plan: { color: '#444', marginTop: 6, fontSize: 13 }
+});
+
+src/screens/ShiftDetailsScreen.jsx
+import React from 'react';
+import { View, Text, Image, StyleSheet, ScrollView } from 'react-native';
+import { observer } from 'mobx-react-lite';
+import { useStores } from '../stores/StoreContext';
+
+const ShiftDetailsScreen = observer(() => {
+  const store = useStores();
+  const shift = store.selectedShift;
+
+  if (!shift) {
+    return (
+      <View style={styles.center}>
+        <Text>Нет данных о смене.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container}>
+      <View style={styles.header}>
+        <Image source={{ uri: shift.logo }} style={styles.logo} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.company}>{shift.companyName}</Text>
+          <Text style={styles.address}>{shift.address}</Text>
+          <Text style={styles.rating}>{shift.customerRating}★ · {shift.customerFeedbacksCount} отзывов</Text>
+        </View>
+      </View>
+
+      <View style={styles.block}>
+        <Text style={styles.blockTitle}>Время</Text>
+        <Text>{shift.dateStartByCity} · {shift.timeStartByCity} — {shift.timeEndByCity}</Text>
+      </View>
+
+      <View style={styles.block}>
+        <Text style={styles.blockTitle}>Задача</Text>
+        <Text>{shift.workTypes}</Text>
+      </View>
+
+      <View style={styles.block}>
+        <Text style={styles.blockTitle}>Оплата</Text>
+        <Text>{shift.priceWorker} ₽</Text>
+      </View>
+
+      <View style={styles.block}>
+        <Text style={styles.blockTitle}>Квота</Text>
+        <Text>Набрано: {shift.currentWorkers} / {shift.planWorkers}</Text>
+      </View>
+    </ScrollView>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 14, backgroundColor: '#fff' },
+  header: { flexDirection: 'row', marginBottom: 14 },
+  logo: { width: 80, height: 80, borderRadius: 8, marginRight: 12 },
+  company: { fontSize: 18, fontWeight: '600' },
+  address: { color: '#666', marginTop: 4 },
+  rating: { marginTop: 6 },
+  block: { marginTop: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#eee' },
+  blockTitle: { fontWeight: '600', marginBottom: 6 }
+});
+
+export default ShiftDetailsScreen;
+src/utils/permissions.js
+
+(работа с разрешениями и получение текущей позиции через react-native-geolocation-service)
+import { Platform } from 'react-native';
+import Geolocation from 'react-native-geolocation-service';
+import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
+
+export async function requestLocationPermission() {
+  try {
+    if (Platform.OS === 'android') {
+      const res = await request(PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION);
+      return res === RESULTS.GRANTED;
+    } else {
+      const res = await request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
+      return res === RESULTS.GRANTED;
+    }
+  } catch (e) {
+    console.warn('Permission request error', e);
+    return false;
+  }
+}
+
+export function getCurrentLocation() {
+  return new Promise((resolve, reject) => {
+    Geolocation.getCurrentPosition(
+      (pos) => {
+        resolve(pos.coords);
+      },
+      (err) => {
+        reject(err);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+    );
+  });
+}
+
+Разрешения (важно)
+Android (android/app/src/main/AndroidManifest.xml)
+
+Добавить:
+
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+
+и в application для Android 12+ (если нужно):
+
+<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+
+(только если действительно требуется фон. Для тестового задания достаточно WHEN_IN_USE / FINE.)
+
+iOS (ios/YourApp/Info.plist)
+
+Добавить ключи:
+
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Нам нужна геолокация, чтобы показать смены рядом с вами.</string>
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+<string>Нужно для корректной работы приложения.</string>
+
+#UI / оптимизация / заметки (архитектурные решения)
+
+#MobX — лёгкий, быстрый state manager. ShiftStore содержит массив shifts, selectedShift, loading, error.
+
+#Данные для деталей берутся из ShiftStore.selectedShift (устанавливается при клике), т.е. повторного запроса нет — соответствует требованиям.
+
+#Фолбэк на мок — если реальный API недоступен, приложение использует src/assets/mock/shifts.json. Это полезно для офлайн-демо и тестов.
+
+#Запрос разрешений и enableHighAccuracy: true — просим «точную геолокацию».
+
+#Навигация — react-navigation native stack (чистая и простая).
+
+#Верстка — карточки с логотипом, краткой инфой, метриками; детали — читабельный scrollview.
+
+#Оптимизации: FlatList с keyExtractor, компактные компоненты, минимальные re-renders (observer + mobx), изображения — кеширование можно добавить позже (react-native-fast-image).
+
